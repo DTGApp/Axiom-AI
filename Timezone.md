@@ -42,3 +42,23 @@ $watcher.Start()
 Start-Sleep -Seconds 3
 $watcher.Position.Location | Select-Object Latitude, Longitude, HorizontalAccuracy
 $watcher.Stop()
+
+#############################
+
+$tz = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation").TimeZoneKeyName
+
+$tzEvent = Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Kernel-General'; ID=1} -MaxEvents 20 -ErrorAction SilentlyContinue |
+    Where-Object { $_.Properties[2].Value -in @(2,3) } | Select-Object -First 1
+$eventTime = if ($tzEvent) { $tzEvent.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss") } else { "None" }
+
+$wlan = netsh wlan show interfaces
+$currSSID = ($wlan | Select-String "^\s*SSID\s*:").ToString().Split(":")[1].Trim()
+$currBSSID = ($wlan | Select-String "^\s*BSSID\s*:").ToString().Split(":",2)[1].Trim()
+
+$nearbyBSSIDs = (netsh wlan show networks mode=bssid | Select-String "BSSID \d+\s+:" | ForEach-Object { $_.ToString().Split(":",2)[1].Trim() }) -join ", "
+
+$roamEvent = Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WLAN-AutoConfig/Operational'; ID=8001,11001} -MaxEvents 5 -ErrorAction SilentlyContinue | Select-Object -First 1
+$roamInfo = if ($roamEvent) { "$($roamEvent.TimeCreated.ToString('yyyy-MM-dd HH:mm:ss')) ($($roamEvent.Properties[3].Value))" } else { "None" }
+
+Write-Output "TZ: $tz | LastTZShift: $eventTime | CurrSSID: $currSSID ($currBSSID) | LastRoam: $roamInfo | NearbyBSSIDs: [$nearbyBSSIDs]"
+exit 0
